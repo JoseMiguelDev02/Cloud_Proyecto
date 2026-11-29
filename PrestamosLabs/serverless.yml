@@ -1,0 +1,93 @@
+# "org" ensures this Service is used with the correct Serverless Framework Access Key.
+org: jmiguelmonsalve
+# "app" enables Serverless Framework Dashboard features and sharing them with other Services.
+app: prestamos-labs
+# "service" is the name of this project. This will also be added to your AWS resource names.
+service: PrestamosLabs
+
+stages:
+  default:
+    params:
+      tableName: "PrestamosLabs-prestamos-${sls:stage}"
+
+custom: 
+  pythonRequirements: 
+    dockerizePip: true
+
+provider:
+  name: aws
+  runtime: python3.13
+  architecture: x86_64
+  region: us-east-1
+  memorySize: 256
+  timeout: 29
+  logs:
+    httpApi: true
+  logRetentionInDays: 7
+  environment:
+    PRESTAMOS_TABLE: ${param:tableName}
+    ESTADO_INDEX: estado-fecha-index
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:PutItem
+            - dynamodb:GetItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+            - dynamodb:Query
+          Resource:
+            - Fn::GetAtt: [PrestamosTable, Arn]
+            - Fn::Join:
+                - ''
+                - - Fn::GetAtt: [PrestamosTable, Arn]
+                  - /index/*
+
+functions:
+  api:
+    handler: app.handler
+    events:
+      - httpApi:
+          path: /
+          method: ANY
+      - httpApi:
+          path: /{proxy+}
+          method: ANY
+
+resources:
+  Resources:
+    PrestamosTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${param:tableName}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+          - AttributeName: estado
+            AttributeType: S
+          - AttributeName: fechaPrestamo
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: estado-fecha-index
+            KeySchema:
+              - AttributeName: estado
+                KeyType: HASH
+              - AttributeName: fechaPrestamo
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+
+package:
+  patterns:
+    - '!node_modules/**'
+    - '!.venv/**'
+    - '!venv/**'
+    - '!__pycache__/**'
+    - '!.serverless/**'
+    - '!*.pyc'
+    - '!*.md'

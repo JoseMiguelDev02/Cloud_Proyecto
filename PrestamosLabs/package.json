@@ -1,0 +1,15 @@
+{
+  "name": "prestamoslabs-aws",
+  "version": "1.0.0",
+  "private": true,
+  "description": "API FastAPI + DynamoDB para desplegar en AWS con Serverless Framework",
+  "scripts": {
+    "deploy": "serverless deploy --stage dev",
+    "remove": "serverless remove --stage dev",
+    "info": "serverless info --stage dev",
+    "logs": "serverless logs -f api -t --stage dev"
+  },
+  "devDependencies": {
+    "serverless": "4.47.0"
+  }
+}
