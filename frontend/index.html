@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PrestamosLabs · Inventario de préstamos</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f6f8;
+    --surface: #ffffff;
+    --text: #1b1f24;
+    --muted: #5d6978;
+    --border: #d9dee4;
+    --accent: #0b7a5b;
+    --accent-hover: #095f47;
+    --accent-text: #ffffff;
+    --danger: #b3261e;
+    --ok-bg: #dff3ea;  --ok-text: #0b5a42;
+    --warn-bg: #fdecc8; --warn-text: #7a4b00;
+    --off-bg: #e6e9ed; --off-text: #3c4650;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161a;
+      --surface: #1b2127;
+      --text: #e7ebef;
+      --muted: #9aa6b3;
+      --border: #313a44;
+      --accent: #3fc49b;
+      --accent-hover: #63d6b3;
+      --accent-text: #08231b;
+      --danger: #ff8a80;
+      --ok-bg: #153a2d;  --ok-text: #8fe3c3;
+      --warn-bg: #4a3910; --warn-text: #f5d28a;
+      --off-bg: #2a323b; --off-text: #c3ccd5;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  header {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 12px;
+    align-items: center; justify-content: space-between;
+  }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  #apiStatus { font-size: 14px; display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  #apiStatus i { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  #apiStatus.ok i { background: var(--accent); }
+  #apiStatus.fail i { background: var(--danger); }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; display: grid; gap: 20px; }
+  section {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px;
+  }
+  h2 { margin: 0 0 14px; font-size: 17px; }
+  .summary { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .chip {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 999px; padding: 4px 12px; font-size: 14px;
+  }
+  .chip b { font-variant-numeric: tabular-nums; }
+  .chip.big { background: var(--ok-bg); color: var(--ok-text); border-color: transparent; font-weight: 600; }
+  form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
+  input, select {
+    font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; min-width: 0;
+  }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 8px; padding: 9px 16px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+  button.small { padding: 5px 10px; font-size: 13px; }
+  button.danger { color: var(--danger); }
+  .form-actions { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 14px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: var(--surface); }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.active { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+  .grow { flex: 1; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 760px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  td small { color: var(--muted); display: block; }
+  .badge { padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .badge.prestado { background: var(--warn-bg); color: var(--warn-text); }
+  .badge.devuelto { background: var(--ok-bg); color: var(--ok-text); }
+  .badge.vencido  { background: var(--off-bg); color: var(--danger); }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .empty { text-align: center; color: var(--muted); padding: 28px 0; }
+  #toast {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+    background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 8px;
+    font-size: 14px; max-width: 90vw; opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  #toast.show { opacity: 1; }
+  footer { text-align: center; color: var(--muted); font-size: 13px; padding: 0 20px 24px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>PrestamosLabs</h1>
+    <p>Inventario de préstamos de equipos de laboratorio · UdeA</p>
+  </div>
+  <div id="apiStatus"><i></i><span>Verificando API…</span></div>
+</header>
+
+<main>
+  <section aria-label="Resumen">
+    <h2>Préstamos activos</h2>
+    <div class="summary" id="summary"><span class="chip">Cargando…</span></div>
+  </section>
+
+  <section aria-label="Registrar préstamo">
+    <h2>Registrar préstamo</h2>
+    <form id="formPrestamo" autocomplete="off">
+      <label>ID del equipo
+        <input name="equipoId" required maxlength="100" placeholder="EQ-001">
+      </label>
+      <label>Nombre del equipo
+        <input name="nombreEquipo" required maxlength="200" placeholder="Osciloscopio Rigol DS1054Z">
+      </label>
+      <label>Tipo de laboratorio
+        <input name="tipoLaboratorio" required maxlength="100" list="labsList" placeholder="Electrónica">
+        <datalist id="labsList"></datalist>
+      </label>
+      <label>Nombre del estudiante
+        <input name="nombreEstudiante" required maxlength="200" placeholder="Ana Gómez">
+      </label>
+      <label>Correo
+        <input name="correo" type="email" required maxlength="200" placeholder="ana.gomez@udea.edu.co">
+      </label>
+      <div class="form-actions">
+        <button class="primary" type="submit" id="btnGuardar">Registrar préstamo</button>
+        <span id="formMsg" role="status"></span>
+      </div>
+    </form>
+  </section>
+
+  <section aria-label="Listado de préstamos">
+    <h2>Listado de préstamos</h2>
+    <div class="toolbar">
+      <div class="seg" id="segEstado" role="group" aria-label="Filtrar por estado">
+        <button type="button" data-estado="" class="active">Todos</button>
+        <button type="button" data-estado="prestado">Prestados</button>
+        <button type="button" data-estado="devuelto">Devueltos</button>
+      </div>
+      <label>Laboratorio
+        <select id="filtroLab"><option value="">Todos</option></select>
+      </label>
+      <span class="grow"></span>
+      <button type="button" id="btnRefrescar">Actualizar</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Equipo</th><th>Laboratorio</th><th>Estudiante</th>
+            <th>Préstamo</th><th>Devolución</th><th>Estado</th><th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer>Proyecto Final · Cloud Computing UdeA 2026 · S3 + API Gateway + Lambda + DynamoDB</footer>
+<div id="toast"></div>
+
+<script>
+// ───────── Configuración ─────────
+// URL base de la API HTTP (sin “/” al final). Cambiarla si se redespliega en otro stage.
+const API_URL = "https://9zs4q6fryc.execute-api.us-east-1.amazonaws.com";
+
+// Sugerencias de laboratorio (el campo acepta cualquier texto).
+const LABS_BASE = ["Electrónica", "Redes", "Química", "Física", "Sistemas"];
+
+// ───────── Utilidades ─────────
+const $ = (id) => document.getElementById(id);
+const state = { estado: "", lab: "" };
+const labsVistos = new Set(LABS_BASE);
+
+async function api(path, options = {}) {
+  const init = { ...options };
+  if (init.body) init.headers = { "Content-Type": "application/json", ...(init.headers || {}) };
+  let res;
+  try {
+    res = await fetch(API_URL.replace(/\/+$/, "") + path, init);
+  } catch (e) {
+    throw new Error("No se pudo conectar con la API");
+  }
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* respuesta sin JSON */ }
+  if (!res.ok) {
+    const msg = (data && (data.error || data.message)) || ("Error " + res.status);
+    throw new Error(msg);
+  }
+  return data;
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 3200);
+}
+
+function fmtFecha(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" });
+}
+
+function el(tag, props = {}, ...children) {
+  const n = document.createElement(tag);
+  Object.assign(n, props);
+  children.forEach((c) => n.append(c));
+  return n;
+}
+
+// ───────── Estado de la API ─────────
+async function checkApi() {
+  const box = $("apiStatus");
+  try {
+    await api("/");
+    box.className = "ok";
+    box.querySelector("span").textContent = "API conectada";
+    return true;
+  } catch (e) {
+    box.className = "fail";
+    box.querySelector("span").textContent = "API sin respuesta";
+    return false;
+  }
+}
+
+// ───────── Resumen ─────────
+async function cargarResumen() {
+  const box = $("summary");
+  try {
+    const r = await api("/resumen");
+    box.replaceChildren(
+      el("span", { className: "chip big" }, "Total activos: ", el("b", { textContent: r.prestamosActivos }))
+    );
+    Object.entries(r.porLaboratorio || {}).forEach(([lab, n]) => {
+      labsVistos.add(lab);
+      box.append(el("span", { className: "chip" }, lab + ": ", el("b", { textContent: n })));
+    });
+    if (!Object.keys(r.porLaboratorio || {}).length) {
+      box.append(el("span", { className: "chip", textContent: "Ningún préstamo activo" }));
+    }
+  } catch (e) {
+    box.replaceChildren(el("span", { className: "chip", textContent: "No se pudo cargar el resumen" }));
+  }
+}
+
+// ───────── Listado ─────────
+function pintarLabs() {
+  const sorted = [...labsVistos].sort((a, b) => a.localeCompare(b, "es"));
+  $("labsList").replaceChildren(...sorted.map((l) => el("option", { value: l })));
+  const sel = $("filtroLab");
+  const actual = state.lab;
+  sel.replaceChildren(
+    el("option", { value: "", textContent: "Todos" }),
+    ...sorted.map((l) => el("option", { value: l, textContent: l }))
+  );
+  sel.value = actual;
+}
+
+async function cargarLista() {
+  const tbody = $("tbody");
+  const params = new URLSearchParams();
+  if (state.estado) params.set("estado", state.estado);
+  if (state.lab) params.set("tipoLaboratorio", state.lab);
+  const qs = params.toString();
+  try {
+    const data = await api("/prestamos" + (qs ? "?" + qs : ""));
+    data.items.forEach((p) => labsVistos.add(p.tipoLaboratorio));
+    pintarLabs();
+    if (!data.items.length) {
+      tbody.replaceChildren(
+        el("tr", {}, el("td", { colSpan: 7, className: "empty", textContent: "No hay préstamos para mostrar." }))
+      );
+      return;
+    }
+    tbody.replaceChildren(...data.items.map(filaPrestamo));
+  } catch (e) {
+    tbody.replaceChildren(
+      el("tr", {}, el("td", { colSpan: 7, className: "empty", textContent: e.message }))
+    );
+  }
+}
+
+function filaPrestamo(p) {
+  const acciones = el("div", { className: "actions" });
+  if (p.estado === "prestado") {
+    const b = el("button", { className: "small primary", textContent: "Registrar devolución" });
+    b.onclick = () => devolver(p, b);
+    acciones.append(b);
+  }
+  const del = el("button", { className: "small danger", textContent: "Eliminar" });
+  del.onclick = () => eliminar(p, del);
+  acciones.append(del);
+
+  return el("tr", {},
+    el("td", {}, p.nombreEquipo, el("small", { textContent: p.equipoId })),
+    el("td", { textContent: p.tipoLaboratorio }),
+    el("td", {}, p.nombreEstudiante, el("small", { textContent: p.correo })),
+    el("td", { textContent: fmtFecha(p.fechaPrestamo) }),
+    el("td", { textContent: fmtFecha(p.fechaDevolucion) }),
+    el("td", {}, el("span", { className: "badge " + p.estado, textContent: p.estado })),
+    el("td", {}, acciones)
+  );
+}
+
+async function refrescarTodo() {
+  await Promise.all([cargarLista(), cargarResumen()]);
+}
+
+// ───────── Acciones ─────────
+async function devolver(p, btn) {
+  btn.disabled = true;
+  try {
+    await api("/prestamos/" + encodeURIComponent(p.id) + "/devolucion", { method: "PUT" });
+    toast("Devolución registrada: " + p.nombreEquipo);
+  } catch (e) {
+    toast(e.message);
+  }
+  refrescarTodo();
+}
+
+async function eliminar(p, btn) {
+  if (!confirm("¿Eliminar el préstamo de «" + p.nombreEquipo + "»?")) return;
+  btn.disabled = true;
+  try {
+    await api("/prestamos/" + encodeURIComponent(p.id), { method: "DELETE" });
+    toast("Préstamo eliminado");
+  } catch (e) {
+    toast(e.message);
+  }
+  refrescarTodo();
+}
+
+$("formPrestamo").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const form = ev.target;
+  const btn = $("btnGuardar");
+  const body = Object.fromEntries(new FormData(form).entries());
+  btn.disabled = true;
+  $("formMsg").textContent = "Guardando…";
+  try {
+    const nuevo = await api("/prestamos", { method: "POST", body: JSON.stringify(body) });
+    form.reset();
+    $("formMsg").textContent = "";
+    toast("Préstamo registrado: " + nuevo.nombreEquipo);
+    refrescarTodo();
+  } catch (e) {
+    $("formMsg").textContent = e.message;
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("segEstado").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-estado]");
+  if (!b) return;
+  state.estado = b.dataset.estado;
+  document.querySelectorAll("#segEstado button").forEach((x) => x.classList.toggle("active", x === b));
+  cargarLista();
+});
+
+$("filtroLab").addEventListener("change", (ev) => {
+  state.lab = ev.target.value;
+  cargarLista();
+});
+
+$("btnRefrescar").addEventListener("click", refrescarTodo);
+
+// ───────── Inicio ─────────
+pintarLabs();
+checkApi().then(refrescarTodo);
+</script>
+</body>
+</html>
