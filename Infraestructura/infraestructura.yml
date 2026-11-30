@@ -1,0 +1,168 @@
+
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: >
+  Infraestructura de red y computo del proyecto PrestamosLabs.
+  Universidad de Antioquia - Cloud Computing 2026.
+
+Parameters:
+  AllowedSSHIp:
+    Type: String
+    Description: Direccion IP publica autorizada para SSH en formato CIDR.
+
+  KeyPairName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Default: ProyectoCloud-KeyPair
+    Description: Par de claves existente para acceder a EC2.
+
+  AmiId:
+    Type: AWS::EC2::Image::Id
+    Default: ami-0aacbf72109c53c0c
+    Description: AMI de Amazon Linux 2023 x86_64.
+
+Resources:
+
+  # 1. VPC
+  ProyectoVPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      InstanceTenancy: default
+      Tags:
+        - Key: Name
+          Value: ProyectoCloud-VPC
+
+  # 2. Subred publica
+  SubnetPublica:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref ProyectoVPC
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: us-east-1a
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: ProyectoCloud-SubnetPublica
+
+  # 3. Internet Gateway
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: ProyectoCloud-IGW
+
+  # 4. Asociacion del Internet Gateway con la VPC
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref ProyectoVPC
+      InternetGatewayId: !Ref InternetGateway
+
+  # 5. Tabla de rutas publica
+  RouteTablePublica:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref ProyectoVPC
+      Tags:
+        - Key: Name
+          Value: ProyectoCloud-RouteTablePublica
+
+  # 6. Ruta hacia Internet
+  RutaInternet:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref RouteTablePublica
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  # 7. Asociacion de la subred con la tabla de rutas
+  AsociacionSubnet:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubnetPublica
+      RouteTableId: !Ref RouteTablePublica
+
+  # 8. Security Group
+  ProyectoSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: ProyectoCloud-SG
+      GroupDescription: Permite acceso SSH desde una IP autorizada.
+      VpcId: !Ref ProyectoVPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref AllowedSSHIp
+      SecurityGroupEgress:
+        - IpProtocol: '-1'
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: ProyectoCloud-SG
+
+  # 9. Instancia EC2
+  ProyectoEC2:
+    Type: AWS::EC2::Instance
+    DependsOn:
+      - RutaInternet
+      - AsociacionSubnet
+    Properties:
+      InstanceType: t3.micro
+      ImageId: !Ref AmiId
+      KeyName: !Ref KeyPairName
+
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: true
+          DeviceIndex: '0'
+          SubnetId: !Ref SubnetPublica
+          GroupSet:
+            - !Ref ProyectoSecurityGroup
+
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 8
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+
+      CreditSpecification:
+        CPUCredits: standard
+
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+
+      Tags:
+        - Key: Name
+          Value: ProyectoCloud-EC2
+
+Outputs:
+  VpcId:
+    Description: Identificador de la VPC.
+    Value: !Ref ProyectoVPC
+
+  SubnetId:
+    Description: Identificador de la subred publica.
+    Value: !Ref SubnetPublica
+
+  SecurityGroupId:
+    Description: Identificador del Security Group.
+    Value: !Ref ProyectoSecurityGroup
+
+  InstanceId:
+    Description: Identificador de la instancia EC2.
+    Value: !Ref ProyectoEC2
+
+  PublicIP:
+    Description: Direccion IP publica de EC2.
+    Value: !GetAtt ProyectoEC2.PublicIp
+
+  PrivateIP:
+    Description: Direccion IP privada de EC2.
+    Value: !GetAtt ProyectoEC2.PrivateIp
